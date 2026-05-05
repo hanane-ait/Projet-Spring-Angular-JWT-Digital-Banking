@@ -1,11 +1,19 @@
 package com.sid.ebancking_backend1;
 
+import com.sid.ebancking_backend1.dtos.BankAccountDTO;
+import com.sid.ebancking_backend1.dtos.CurrentBankAccountDTO;
+import com.sid.ebancking_backend1.dtos.CustomerDTO;
+import com.sid.ebancking_backend1.dtos.SavingBankAccountDTO;
 import com.sid.ebancking_backend1.entities.*;
 import com.sid.ebancking_backend1.enums.AccountStatus;
 import com.sid.ebancking_backend1.enums.OperationType;
+import com.sid.ebancking_backend1.exceptions.BankAccountNotFoundException;
+import com.sid.ebancking_backend1.exceptions.CustomerNotFoundException;
+import com.sid.ebancking_backend1.exceptions.balanceNotSufficientExceptions;
 import com.sid.ebancking_backend1.repositories.AccountOperationRepository;
 import com.sid.ebancking_backend1.repositories.BankAccountRepository;
 import com.sid.ebancking_backend1.repositories.CustomerRepository;
+import com.sid.ebancking_backend1.services.BankAccountService;
 import com.sid.ebancking_backend1.services.BankService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
@@ -13,6 +21,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -24,16 +33,74 @@ public class EbanckingBackend1Application {
 		SpringApplication.run(EbanckingBackend1Application.class, args);
 	}
 	@Bean
-	CommandLineRunner commandLineRunner(
-	                        BankService bankService
-	                        ) {
+	CommandLineRunner commandLineRunner(BankAccountService bankAccountService) {
 		return args -> {
-			bankService.consulter();
 
+			// 1. Création des clients
+			Stream.of("hassan", "Imane", "Mohammed").forEach(name -> {
+				CustomerDTO customer = new CustomerDTO();
+				customer.setName(name);
+				customer.setEmail(name + "@gmail.com");
+				bankAccountService.saveCustomer(customer);
+			});
+
+			// 2. Création des comptes
+			bankAccountService.listCustomer().forEach(customer -> {
+				try {
+					bankAccountService.saveCurrentBankAccount(
+							Math.random() * 9000,
+							9000,
+							customer.getId()
+					);
+
+					bankAccountService.saveSavingBankAccount(
+							Math.random() * 4000,
+							5.5,
+							customer.getId()
+					);
+
+				} catch (CustomerNotFoundException e) {
+					e.printStackTrace();
+				}
+			});
+
+			// 3. Opérations sur comptes
+			List<BankAccountDTO> bankAccounts = bankAccountService.bankAccountList();
+
+			for (BankAccountDTO bankAccount : bankAccounts) {
+
+				for (int i = 0; i < 10; i++) {
+
+					String accountId;
+
+					if (bankAccount instanceof SavingBankAccountDTO) {
+						accountId = ((SavingBankAccountDTO) bankAccount).getId();
+					} else {
+						accountId = ((CurrentBankAccountDTO) bankAccount).getId();
+					}
+
+					try {
+						bankAccountService.credit(
+								accountId,
+								100 + Math.random() * 500,
+								"Credit"
+						);
+
+						bankAccountService.debit(
+								accountId,
+								10000 + Math.random() * 9000,
+								"Debit"
+						);
+
+					} catch (BankAccountNotFoundException e) {
+						System.out.println("Account not found: " + accountId);
+					} catch (balanceNotSufficientExceptions e) {
+						System.out.println("⚠ Solde insuffisant pour account: " + accountId);
+					}
+				}
+			}
 		};
-
 	}
-
 
 	//@Bean
     CommandLineRunner start(CustomerRepository customerRepository,
